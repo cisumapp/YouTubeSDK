@@ -282,6 +282,13 @@ public extension YouTubeMusicClient {
         return parseMusicItems(from: data)
     }
 
+    /// Listening history as YouTube Music shows it: one section per day, titled "Today",
+    /// "Yesterday", a weekday or a date, plays in order. Unlike `getHistory()` it keeps the day
+    /// and does not collapse a song played on two days. First page only (no continuation).
+    func getHistoryByDay() async throws -> [YouTubeMusicSection] {
+        try await browseSection(browseId: YouTubeSDKConstants.InternalKeys.BrowseIDs.Music.history)
+    }
+
     func getLibrary() async throws -> [YouTubeMusicSection] {
         let data = try await network.get("browse", body: ["browseId": YouTubeSDKConstants.InternalKeys.BrowseIDs.Music.library])
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }

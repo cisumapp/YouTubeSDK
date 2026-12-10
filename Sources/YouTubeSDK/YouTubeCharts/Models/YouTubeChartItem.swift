@@ -26,14 +26,15 @@ public struct YouTubeChartItem: Identifiable, Sendable, Codable {
     }
 
     /// Robust Initializer for Charts
-    init?(from data: [String: Any], type: ChartItemType) {
+    init?(from data: [String: Any], type: ChartItemType, defaultRank: Int? = nil) {
         let payload = Self.unwrapAnalyticsPayload(data)
 
         guard let resolvedID = Self.extractID(from: payload) else { return nil }
         self.id = resolvedID
         self.type = type
 
-        self.title = Self.extractText(from: payload["title"]) ?? Self.extractText(from: payload["name"]) ?? "Unknown"
+        self.title = Self.extractText(from: payload["title"]) ?? Self.extractText(from: payload["name"])
+            ?? Self.extractFlexText(from: payload, column: 0) ?? "Unknown"
 
         self.subtitle = Self.extractText(from: payload["subtitle"])
             ?? Self.extractText(from: payload["byline"])
@@ -41,10 +42,10 @@ public struct YouTubeChartItem: Identifiable, Sendable, Codable {
             ?? Self.extractText(from: payload["artistsText"])
             ?? Self.extractText(from: payload["channelName"])
             ?? Self.extractArtists(from: payload["artists"])
-            ?? Self.extractFlexSubtitle(from: payload)
+            ?? Self.extractFlexText(from: payload, column: 1)
             ?? ""
 
-        self.rank = Self.extractRank(from: payload) ?? "0"
+        self.rank = Self.extractRank(from: payload) ?? defaultRank.map(String.init) ?? "0"
         self.thumbnailURL = Self.extractThumbnailURL(from: payload)
 
         self.viewCount = Self.extractText(from: payload["viewCountText"])
@@ -77,6 +78,9 @@ public struct YouTubeChartItem: Identifiable, Sendable, Codable {
         }
         if let externalVideoID = data["atvExternalVideoId"] as? String {
             return externalVideoID
+        }
+        if let item = data["playlistItemData"] as? [String: Any], let videoId = item["videoId"] as? String {
+            return videoId
         }
         if let channelId = data["browseId"] as? String {
             return channelId
@@ -141,9 +145,10 @@ public struct YouTubeChartItem: Identifiable, Sendable, Codable {
         return names.joined(separator: ", ")
     }
 
-    private static func extractFlexSubtitle(from data: [String: Any]) -> String? {
-        guard let flex = data["flexColumns"] as? [[String: Any]], flex.count > 1,
-              let textData = (flex[1]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"]
+    /// Row renderers (music.youtube.com lists) keep the name in flex column 0 and the byline in column 1.
+    private static func extractFlexText(from data: [String: Any], column: Int) -> String? {
+        guard let flex = data["flexColumns"] as? [[String: Any]], flex.count > column,
+              let textData = (flex[column]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"]
         else {
             return nil
         }

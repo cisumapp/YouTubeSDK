@@ -78,7 +78,26 @@ public actor YouTubeChartsClient {
         // Last-resort fallback for clients that still reject analytics profiles.
         let fallbackBody: [String: Any] = ["browseId": YouTubeSDKConstants.InternalKeys.BrowseIDs.Music.charts]
         let fallbackData = try await musicNetwork.sendComplexRequest("browse", body: fallbackBody)
-        return parseCharts(from: fallbackData, type: type, sectionKeywords: sectionKeywords)
+        if type == .artist {
+            return parseCharts(from: fallbackData, type: type, sectionKeywords: sectionKeywords)
+        }
+
+        // The music page only lists artists inline. Songs, videos and trending live in the chart
+        // playlists on its "Video charts" shelf, so open the matching one and read its rows.
+        let wantsTrending = sectionKeywords.contains("trending")
+        guard let playlistID = chartPlaylistID(in: fallbackData, titleContains: wantsTrending ? "trending" : "top 100") else {
+            return []
+        }
+        let playlistData = try await musicNetwork.sendComplexRequest("browse", body: ["browseId": playlistID])
+        return parseCharts(from: playlistData, type: type, sectionKeywords: [])
+    }
+
+    private func chartPlaylistID(in data: Data, titleContains keyword: String) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        let cards = findAll(key: "musicTwoRowItemRenderer", in: json).compactMap { $0 as? [String: Any] }
+        let chosen = cards.first { extractText(from: $0["title"])?.lowercased().contains(keyword) == true } ?? cards.first
+        let endpoint = chosen?["navigationEndpoint"] as? [String: Any]
+        return (endpoint?["browseEndpoint"] as? [String: Any])?["browseId"] as? String
     }
 
     /// The charts home page holds every chart (songs, videos, artists, trending), so the four getters
@@ -155,7 +174,7 @@ public actor YouTubeChartsClient {
 
         for renderer in rowRenderers {
             if let dict = renderer as? [String: Any],
-               let item = YouTubeChartItem(from: dict, type: type),
+               let item = YouTubeChartItem(from: dict, type: type, defaultRank: items.count + 1),
                seenIDs.insert(item.id).inserted
             {
                 items.append(item)

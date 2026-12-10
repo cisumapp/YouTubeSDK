@@ -76,8 +76,7 @@ public actor YouTubeChartsClient {
         }
 
         // Last-resort fallback for clients that still reject analytics profiles.
-        let fallbackBody: [String: Any] = ["browseId": YouTubeSDKConstants.InternalKeys.BrowseIDs.Music.charts]
-        let fallbackData = try await musicNetwork.sendComplexRequest("browse", body: fallbackBody)
+        let fallbackData = try await musicChartsPage(chartRegionCode(country))
         if type == .artist {
             return parseCharts(from: fallbackData, type: type, sectionKeywords: sectionKeywords)
         }
@@ -90,6 +89,40 @@ public actor YouTubeChartsClient {
         }
         let playlistData = try await musicNetwork.sendComplexRequest("browse", body: ["browseId": playlistID])
         return parseCharts(from: playlistData, type: type, sectionKeywords: [])
+    }
+
+    /// Codes music.youtube.com's charts country menu offers ("ZZ" is Global). Names come from `Locale`.
+    public static let supportedCountryCodes = [
+        "ZZ", "AR", "AU", "AT", "BE", "BO", "BR", "CA", "CL", "CO", "CR", "CZ", "DK", "DO", "EC", "EG", "SV", "EE",
+        "FI", "FR", "DE", "GT", "HN", "HK", "HU", "IS", "IN", "ID", "IE", "IL", "IT", "JP", "KE", "LU", "MY", "MX",
+        "NL", "NZ", "NI", "NG", "NO", "PA", "PY", "PE", "PH", "PL", "PT", "RO", "RU", "SA", "RS", "SG", "ZA", "KR",
+        "ES", "SE", "CH", "TW", "TZ", "TH", "TR", "UG", "UA", "AE", "GB", "US", "UY", "VN", "ZW",
+    ]
+
+    private nonisolated func chartRegionCode(_ country: String) -> String {
+        let code = country.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return Self.supportedCountryCodes.contains(code) ? code : "ZZ"
+    }
+
+    /// The music page picks its country from `formData.selectedValues`, the same body its own country
+    /// menu sends (`gl` is ignored). Shared for five minutes per region, like the analytics page.
+    private var musicChartPages: [String: (fetched: Date, request: Task<Data, Error>)] = [:]
+
+    private func musicChartsPage(_ code: String) async throws -> Data {
+        if let cached = musicChartPages[code], Date().timeIntervalSince(cached.fetched) < 300 {
+            return try await cached.request.value
+        }
+        let request = Task<Data, Error> {
+            try await musicNetwork.sendComplexRequest("browse", body: [
+                "browseId": YouTubeSDKConstants.InternalKeys.BrowseIDs.Music.charts,
+                "formData": ["selectedValues": [code]],
+            ])
+        }
+        musicChartPages[code] = (Date(), request)
+        do { return try await request.value } catch {
+            musicChartPages[code] = nil // don't keep a failure
+            throw error
+        }
     }
 
     private func chartPlaylistID(in data: Data, titleContains keyword: String) -> String? {

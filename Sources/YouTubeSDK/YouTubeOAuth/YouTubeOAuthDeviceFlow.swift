@@ -98,7 +98,7 @@ public actor YouTubeOAuthDeviceFlow {
     // OAuth credentials (SmartTube's TV app — for testing)
     private static let clientId = "861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com"
     private static let clientSecret = "SboVhoG9s0rNafixCSGGKXAT"
-    private static let scope = "http://gdata.youtube.com%20https://www.googleapis.com/auth/youtube-paid-content"
+    private static let scope = "http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content"
 
     private static let deviceCodeUrl = URL(string: "https://oauth2.googleapis.com/device/code")!
     private static let tokenUrl = URL(string: "https://oauth2.googleapis.com/token")!

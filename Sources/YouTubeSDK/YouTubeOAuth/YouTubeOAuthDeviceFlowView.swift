@@ -145,6 +145,7 @@ public struct YouTubeOAuthDeviceFlowView: View {
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
+            .buttonStyle(.plain)
             #endif
 
             Text("Or visit")

@@ -92,6 +92,9 @@ public actor YouTubeClient {
         languageCode: String? = nil,
         musicOnly: Bool = false
     ) async throws -> YouTubeContinuation<YouTubeItem> {
+        // Signed in with the TV device flow: the personal feed is only readable through the TV client.
+        if let personal = await personalizedTVHome() { return personal }
+
         let searchNetwork = makeWebSearchNetwork(regionCode: regionCode, languageCode: languageCode)
 
         // Home parsing is tuned to WEB browse payloads (rich wrappers and continuation shape).

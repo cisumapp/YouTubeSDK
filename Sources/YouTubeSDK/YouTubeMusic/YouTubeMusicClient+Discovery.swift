@@ -16,7 +16,8 @@ public extension YouTubeMusicClient {
     func getHomePage(regionCode: String? = nil, languageCode: String? = nil) async throws -> YouTubeMusicHomePage {
         let body = ["browseId": YouTubeSDKConstants.InternalKeys.BrowseIDs.Music.home]
         let data = try await browseData(body: body, regionCode: regionCode, languageCode: languageCode)
-        return parseHomePage(from: data)
+        let page = parseHomePage(from: data)
+        return page
     }
 
     func getHomeContinuation(
@@ -340,6 +341,16 @@ public extension YouTubeMusicClient {
         do {
             return try await primary.get("browse", body: body)
         } catch {
+            YouTubeLog.info("browse via WEB_REMIX failed (auth=\(accessToken != nil)): \(error)")
+            // YouTube Music rejects the TV client's OAuth bearer, so a signed-in request that fails is retried
+            // signed out before the app clients are tried; their answer is an "unsupported version" notice.
+            if accessToken != nil {
+                let anonymous = NetworkClient(
+                    context: InnerTubeContext(client: .webRemix, cookies: cookies, accessToken: nil),
+                    baseURL: YouTubeSDKConstants.URLS.API.youtubeMusicInnerTubeURL
+                )
+                if let data = try? await anonymous.get("browse", body: body) { return data }
+            }
             let fallbackClients: [ClientConfig] = [.androidMusic, .iosMusic]
             for client in fallbackClients {
                 let fallback = makeNetwork(regionCode: regionCode, languageCode: languageCode, brandAccountID: brandAccountID, client: client)

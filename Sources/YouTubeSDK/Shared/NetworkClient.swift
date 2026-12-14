@@ -153,7 +153,7 @@ public actor NetworkClient {
         }
 
         if httpResponse.statusCode != 200 {
-            YouTubeLog.debug("Request to \(url.path) failed with status \(httpResponse.statusCode)")
+            YouTubeLog.info("Request to \(url.path) failed with status \(httpResponse.statusCode): \(String(data: data.prefix(240), encoding: .utf8) ?? "")")
             if let requestBody = request.httpBody,
                let requestBodyString = String(data: requestBody, encoding: .utf8)
             {
@@ -259,7 +259,8 @@ public actor NetworkClient {
         }
 
         var components = URLComponents(url: rootURL.appendingPathComponent(endpointPath), resolvingAgainstBaseURL: true)
-        var queryItems = [URLQueryItem(name: "key", value: context.apiKey)]
+        // A bearer request is identified by the token; sending the web API key as well is rejected.
+        var queryItems = context.headers["Authorization"] == nil ? [URLQueryItem(name: "key", value: context.apiKey)] : []
         queryItems.append(contentsOf: additionalQueryItems)
         components?.queryItems = queryItems
 

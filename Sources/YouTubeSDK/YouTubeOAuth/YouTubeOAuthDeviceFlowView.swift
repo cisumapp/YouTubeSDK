@@ -8,6 +8,9 @@
 #if os(iOS) || os(macOS)
 import SafariServices
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 
 public struct YouTubeOAuthDeviceFlowView: View {
@@ -16,6 +19,7 @@ public struct YouTubeOAuthDeviceFlowView: View {
 
     @State private var phase: AuthPhase = .loading
     @State private var activePollingTask: Task<Void, Never>?
+    @State private var copied = false
 
     private let deviceFlow = YouTubeOAuthDeviceFlow()
 
@@ -93,6 +97,7 @@ public struct YouTubeOAuthDeviceFlowView: View {
                 .foregroundStyle(.secondary)
 
             Text(response.userCode)
+                .textSelection(.enabled)
                 .font(.system(size: 36, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
@@ -104,6 +109,14 @@ public struct YouTubeOAuthDeviceFlowView: View {
                         .fill(Color(nsColor: .systemGray))
                     #endif
                 )
+
+            Button {
+                copy(response.userCode)
+                copied = true
+            } label: {
+                Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc")
+            }
+            .buttonStyle(.bordered)
 
             Text("Code expires in \(response.expiresIn / 60) minutes")
                 .font(.caption)
@@ -130,8 +143,15 @@ public struct YouTubeOAuthDeviceFlowView: View {
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
+            .simultaneousGesture(TapGesture().onEnded {
+                copy(response.userCode)
+                copied = true
+            })
             #else
             Button {
+                // Ready to paste into the page that opens.
+                copy(response.userCode)
+                copied = true
                 NSWorkspace.shared.open(URL(string: "https://www.google.com/device")!)
             } label: {
                 HStack {
@@ -167,6 +187,15 @@ public struct YouTubeOAuthDeviceFlowView: View {
                 .foregroundStyle(.secondary)
         }
         .frame(height: 24)
+    }
+
+    private func copy(_ code: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = code
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code, forType: .string)
+        #endif
     }
 
     // MARK: - Auth Flow

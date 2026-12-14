@@ -71,6 +71,7 @@ public final class YouTube {
     public func ensureAccessToken() async -> String? {
         if let token = await oauth.getAccessToken() {
             accessToken = token
+            oauthToken = OAuthTokenStorage.load() ?? oauthToken
             updateClients()
             return token
         }
@@ -126,6 +127,7 @@ public final class YouTube {
             oauthToken = token
             if !token.isExpired {
                 accessToken = token.accessToken
+                updateClients()
             } else {
                 do {
                     let refreshed = try await oauth.refreshToken()
@@ -142,6 +144,9 @@ public final class YouTube {
 
     private func updateClients() {
         main = YouTubeClient(cookies: cookies, accessToken: accessToken, poTokenProvider: poTokenProvider)
-        music = YouTubeMusicClient(cookies: cookies, accessToken: accessToken)
+        // A token minted before the `youtube` scope was requested can't read the Music feed, and
+        // YouTube Music rejects it outright, so it is only passed on when it carries the scope.
+        let musicToken = (oauthToken?.scope.split(separator: " ").contains("https://www.googleapis.com/auth/youtube") ?? false) ? accessToken : nil
+        music = YouTubeMusicClient(cookies: cookies, accessToken: musicToken)
     }
 }

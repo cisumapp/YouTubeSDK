@@ -27,6 +27,9 @@ public actor InnerTubeAPI {
 
     let session: URLSession
     var visitorData: String?
+    /// VISIONOS's own visitorData, minted by a VISIONOS player response. Never the shared
+    /// [visitorData]: see `fetchPlayerInfoVisionOS`.
+    var visionOSVisitorData: String?
     var authToken: String?
     /// SAPISID cookie value from YouTube.com web session (set via OAuthLogin/MergeSession).
     /// Used by postWebCreator to compute SAPISIDHASH for WEB_CREATOR requests on www.youtube.com.

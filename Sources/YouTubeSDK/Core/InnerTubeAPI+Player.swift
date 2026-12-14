@@ -353,9 +353,31 @@ public extension InnerTubeAPI {
     /// No PO token is attached. This client declares no GVS PO-token policy, and a
     /// `pot=` on the returned URLs is neither present nor needed — adding one here would
     /// be guessing at enforcement that does not apply.
+    ///
+    /// **Its own visitorData.** Measured 2026-12-14: with a visitorData taken from a WEB
+    /// `browse` response (what the shared [visitorData] holds once Home has loaded), VISIONOS
+    /// URLs answer 403 for every byte at or past 1 MiB, so songs stopped about a minute in.
+    /// With a visitorData minted by VISIONOS itself (or the homepage), the same songs serve to
+    /// the last byte. Without any, music tracks answer LOGIN_REQUIRED but still carry a fresh
+    /// visitorData, so the first call of a session retries once with it.
     func fetchPlayerInfoVisionOS(videoId: String) async throws -> PlayerInfo {
+        if visionOSVisitorData == nil {
+            let first = try await postVisionOS(body: visionOSPlayerBody(videoId: videoId))
+            guard let vd = (first["responseContext"] as? [String: Any])?["visitorData"] as? String, !vd.isEmpty else {
+                return try await parsePlayerInfo(from: first, videoId: videoId)
+            }
+            visionOSVisitorData = vd
+            if ((first["playabilityStatus"] as? [String: Any])?["status"] as? String) == "OK" {
+                return try await parsePlayerInfo(from: first, videoId: videoId)
+            }
+        }
+        let data = try await postVisionOS(body: visionOSPlayerBody(videoId: videoId))
+        return try await parsePlayerInfo(from: data, videoId: videoId)
+    }
+
+    private func visionOSPlayerBody(videoId: String) -> [String: Any] {
         var clientFields = (visionOSClientContext["client"] as? [String: Any]) ?? [:]
-        if let vd = visitorData { clientFields["visitorData"] = vd }
+        if let vd = visionOSVisitorData { clientFields["visitorData"] = vd }
 
         // Cached only: VISIONOS URLs arrive pre-signed, so a missing timestamp is harmless, and
         // fetching it here put a ~900 ms homepage load in front of every cold play.
@@ -368,9 +390,7 @@ public extension InnerTubeAPI {
         body["racyCheckOk"] = true
         body["contentCheckOk"] = true
         body["playbackContext"] = ["contentPlaybackContext": cpbc]
-
-        let data = try await postVisionOS(body: body)
-        return try await parsePlayerInfo(from: data, videoId: videoId)
+        return body
     }
 
     /// TVHTML5_SIMPLY_EMBEDDED client (ClientNameID 85)

@@ -207,17 +207,17 @@ extension InnerTubeAPI {
         request.setValue(InnerTubeClients.Web.nameID, forHTTPHeaderField: "X-YouTube-Client-Name")
         request.setValue(InnerTubeClients.Web.version, forHTTPHeaderField: "X-YouTube-Client-Version")
 
-        // Apply custom header overrides
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-
         if let token = resolvedToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
         if let vd = visitorData {
             request.setValue(vd, forHTTPHeaderField: "X-Goog-Visitor-Id")
+        }
+
+        // Custom headers win, the visitor ID included; an empty value removes the header.
+        for (key, value) in headers {
+            request.setValue(value.isEmpty ? nil : value, forHTTPHeaderField: key)
         }
 
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -285,6 +285,8 @@ extension InnerTubeAPI {
                 "X-YouTube-Client-Name": InnerTubeClients.VisionOS.nameID,
                 "X-YouTube-Client-Version": InnerTubeClients.VisionOS.version,
                 "User-Agent": InnerTubeClients.VisionOS.userAgent,
+                // Never the shared (browse-minted) visitor ID: see `fetchPlayerInfoVisionOS`.
+                "X-Goog-Visitor-Id": visionOSVisitorData ?? "",
             ]
         )
     }

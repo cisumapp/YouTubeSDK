@@ -26,10 +26,16 @@ public actor InnerTubeAPI {
     // MARK: - Configuration
 
     let session: URLSession
-    var visitorData: String?
+    /// Saved across launches (see `PersistedSession`): the homepage it is otherwise seeded from
+    /// is 600 KB+, and on a weak connection that download held every request for a minute.
+    var visitorData: String? { didSet { PersistedSession.visitorData = visitorData } }
+    /// The one in-flight homepage fetch for `visitorData`, shared by every request waiting on it.
+    var visitorDataFetch: Task<Void, Never>?
+    /// The one in-flight homepage fetch for the signature timestamp and player ID.
+    var signatureFetch: Task<Int?, Never>?
     /// VISIONOS's own visitorData, minted by a VISIONOS player response. Never the shared
     /// [visitorData]: see `fetchPlayerInfoVisionOS`.
-    var visionOSVisitorData: String?
+    var visionOSVisitorData: String? { didSet { PersistedSession.visionOSVisitorData = visionOSVisitorData } }
     var authToken: String?
     /// SAPISID cookie value from YouTube.com web session (set via OAuthLogin/MergeSession).
     /// Used by postWebCreator to compute SAPISIDHASH for WEB_CREATOR requests on www.youtube.com.
@@ -43,12 +49,12 @@ public actor InnerTubeAPI {
     // version. Without it, YouTube returns "The page needs to be reloaded" for
     // sign-in-required or age-restricted content even with a valid Bearer token.
     // The value is fetched lazily from YouTube's homepage and cached for 1 hour.
-    var signatureTimestamp: Int?
-    var signatureTimestampFetchedAt: Date?
+    var signatureTimestamp: Int? { didSet { PersistedSession.signatureTimestamp = signatureTimestamp } }
+    var signatureTimestampFetchedAt: Date? { didSet { PersistedSession.signatureTimestampFetchedAt = signatureTimestampFetchedAt } }
 
     /// Current YouTube player ID (e.g. "c2f7551f") extracted from the homepage.
     /// Used for n-parameter descrambling.
-    var playerID: String?
+    var playerID: String? { didSet { PersistedSession.playerID = playerID } }
 
     // MARK: - poToken storage (Step 1)
 
@@ -359,6 +365,11 @@ public actor InnerTubeAPI {
         self.session = URLSession(configuration: config)
         self.authToken = authToken
         self.poTokenProvider = poTokenProvider
+        self.visitorData = PersistedSession.visitorData
+        self.signatureTimestamp = PersistedSession.signatureTimestamp
+        self.signatureTimestampFetchedAt = PersistedSession.signatureTimestampFetchedAt
+        self.playerID = PersistedSession.playerID
+        self.visionOSVisitorData = PersistedSession.visionOSVisitorData
 #if canImport(Network)
         // Start observing network path changes so visitorData is cleared on network transitions.
         // Callbacks arrive on pathMonitor's private queue; actor re-entry via Task is safe.

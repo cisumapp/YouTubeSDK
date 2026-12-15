@@ -362,7 +362,10 @@ public extension InnerTubeAPI {
     /// visitorData, so the first call of a session retries once with it.
     func fetchPlayerInfoVisionOS(videoId: String) async throws -> PlayerInfo {
         if visionOSVisitorData == nil {
-            let first = try await postVisionOS(body: visionOSPlayerBody(videoId: videoId))
+            let firstBody = JSONSendable(visionOSPlayerBody(videoId: videoId))
+            let first = try await Self.hedged(after: .seconds(4)) { [self] in
+                try await postVisionOSSendable(firstBody)
+            }.value
             guard let vd = (first["responseContext"] as? [String: Any])?["visitorData"] as? String, !vd.isEmpty else {
                 return try await parsePlayerInfo(from: first, videoId: videoId)
             }
@@ -371,7 +374,10 @@ public extension InnerTubeAPI {
                 return try await parsePlayerInfo(from: first, videoId: videoId)
             }
         }
-        let data = try await postVisionOS(body: visionOSPlayerBody(videoId: videoId))
+        let body = JSONSendable(visionOSPlayerBody(videoId: videoId))
+        let data = try await Self.hedged(after: .seconds(4)) { [self] in
+            try await postVisionOSSendable(body)
+        }.value
         return try await parsePlayerInfo(from: data, videoId: videoId)
     }
 

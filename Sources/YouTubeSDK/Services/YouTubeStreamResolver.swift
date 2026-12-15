@@ -69,6 +69,11 @@ public actor YouTubeStreamResolver {
             }
         }
 
+        // A resolve the player has dropped (skip, timeout) stops here and between the steps below.
+        // It used to run on, each step failing at once with "cancelled", and still start the
+        // WebView extraction — the costliest step — competing with the next track for a weak link.
+        try Task.checkCancellation()
+
         // Signature timestamp + playerID, once per session — needed from here on, not before.
         //
         // Without a playerID, `descrambleURL` returns every URL with its raw `/n=`
@@ -117,6 +122,8 @@ public actor YouTubeStreamResolver {
         } catch {
             PerfLog.error(" Android fallback failed: \(error.localizedDescription)")
         }
+
+        try Task.checkCancellation()
 
         // 2. Try the "Smart" exhaustive InnerTube chain.
         // This tries iOS-Auth, WebSafari, TVEmbedded, MWEB, TVAuth, AndroidVR, etc.
@@ -186,6 +193,8 @@ public actor YouTubeStreamResolver {
             PerfLog.notice("Skipping WebView extraction for \(videoId): sign-in required")
             throw APIError.signInRequired
         }
+
+        try Task.checkCancellation()
 
         // 3. Try WebView HLS Extraction (High-fidelity, bypasses most bot detection).
         // Only attempt for confirmed valid YouTube IDs (already checked above).
@@ -300,7 +309,7 @@ public actor YouTubeStreamResolver {
 }
 
 /// Resumes a continuation exactly once, whichever racer gets there first.
-private final class ResumeOnce<T: Sendable>: @unchecked Sendable {
+final class ResumeOnce<T: Sendable>: @unchecked Sendable {
     private var continuation: CheckedContinuation<T?, Never>?
     private let lock = NSLock()
 

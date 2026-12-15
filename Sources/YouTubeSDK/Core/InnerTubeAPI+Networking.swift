@@ -18,16 +18,22 @@ extension InnerTubeAPI {
     /// Many InnerTube endpoints return HTTP 400 when `visitorData` is missing.
     func ensureVisitorData() async {
         if visitorData != nil { return }
-
-        // Use a detached task to avoid cancellation by the caller.
-        // This ensures the seeding completes even if the original search/browse request is cancelled.
-        await Task.detached { [weak self] in
-            guard let self else { return }
-            await _ensureVisitorData()
-        }.value
+        let fetch: Task<Void, Never>
+        if let visitorDataFetch {
+            fetch = visitorDataFetch
+        } else {
+            // Detached so a cancelled caller does not cancel the seeding the others share.
+            fetch = Task.detached { [weak self] in await self?._ensureVisitorData() }
+            visitorDataFetch = fetch
+        }
+        // Bounded: on a weak connection the homepage took the full 60 s timeout, and every
+        // search, browse and play waited behind it. Past this the request goes out without
+        // visitorData, and the first response that carries one fills it in (see `post`).
+        _ = await Self.wait(for: fetch, upTo: .seconds(3))
     }
 
     private func _ensureVisitorData() async {
+        defer { visitorDataFetch = nil }
         guard visitorData == nil else { return }
         tubeLog.notice("ensureVisitorData: seeding missing visitorData from homepage...")
         guard let url = URL(string: "https://www.youtube.com/") else { return }
@@ -80,6 +86,22 @@ extension InnerTubeAPI {
         {
             return sts
         }
+        let fetch: Task<Int?, Never>
+        if let signatureFetch {
+            fetch = signatureFetch
+        } else {
+            fetch = Task { await self.fetchSignatureTimestamp() }
+            signatureFetch = fetch
+        }
+        // An expired value (saved from an earlier launch) is answered at once and refreshed in
+        // the background: the player JS changes every week or two, and waiting on a 600 KB
+        // homepage before each play on a weak connection is what made playback fail.
+        if let stale = signatureTimestamp, playerID != nil { return stale }
+        return await fetch.value
+    }
+
+    private func fetchSignatureTimestamp() async -> Int? {
+        defer { signatureFetch = nil }
         guard let url = URL(string: "https://www.youtube.com/") else { return nil }
         do {
             var request = URLRequest(url: url)
@@ -181,7 +203,9 @@ extension InnerTubeAPI {
         headers: [String: String] = [:],
         useAuth: Bool = false
     ) async throws -> [String: Any] {
-        await ensureVisitorData()
+        // A request carrying its own visitor ID (VISIONOS) has no use for the shared one.
+        let ownsVisitorID = headers["X-Goog-Visitor-Id"] != nil
+        if !ownsVisitorID { await ensureVisitorData() }
 
         // Pick the correct base URL. player/att/get endpoints use playerBaseURL (googleapis.com).
         // Standard browse/search endpoints use baseURL (googleapis.com).
@@ -235,6 +259,15 @@ extension InnerTubeAPI {
 
         if let error = json["error"] as? [String: Any] {
             tubeLog.error(" API error in /\(endpoint): \(String(describing: error["message"] ?? error))")
+        }
+
+        // Every response names the visitor it served, so a request sent without one (the
+        // homepage was too slow) seeds it for the rest.
+        if visitorData == nil, !ownsVisitorID,
+           let vd = (json["responseContext"] as? [String: Any])?["visitorData"] as? String, !vd.isEmpty
+        {
+            visitorData = vd
+            tubeLog.notice("visitorData seeded from /\(endpoint) response (len=\(vd.count))")
         }
 
         return json

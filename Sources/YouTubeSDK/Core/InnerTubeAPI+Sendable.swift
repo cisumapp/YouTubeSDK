@@ -16,4 +16,9 @@ extension InnerTubeAPI {
         let result = try await post(endpoint: endpoint, body: finalBody, useAuth: useAuth)
         return JSONSendable(result)
     }
+
+    /// `postVisionOS` with its body and answer wrapped, so `hedged` can run it from a child task.
+    func postVisionOSSendable(_ body: JSONSendable) async throws -> JSONSendable {
+        JSONSendable(try await postVisionOS(body: body.value))
+    }
 }

@@ -51,8 +51,9 @@ public struct InnerTubeContext: Sendable {
             defaultHeaders["Cookie"] = cookies
         }
 
-        // WEB_REMIX (YouTube Music web) takes the same TV-client OAuth bearer: ytmusicapi's OAuth mode does this.
-        if let accessToken, !accessToken.isEmpty, client.name == "TVHTML5" || client.name == "WEB_REMIX" {
+        // Only the TV client takes the device-code bearer. YouTube Music (WEB_REMIX) answers every request
+        // carrying it with 400 INVALID_ARGUMENT, which broke search, Up Next and history when signed in.
+        if let accessToken, !accessToken.isEmpty, client.name == "TVHTML5" {
             defaultHeaders["Authorization"] = "Bearer \(accessToken)"
         }
 

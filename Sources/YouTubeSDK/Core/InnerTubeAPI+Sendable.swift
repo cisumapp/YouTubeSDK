@@ -22,3 +22,14 @@ extension InnerTubeAPI {
         JSONSendable(try await postVisionOS(body: body.value))
     }
 }
+
+extension URLRequest {
+    /// Goes straight to HTTP/3 (QUIC) instead of TCP first. On a lossy link TCP stalls everything
+    /// behind a lost packet and backs off 1, 2, 4, 8 s per resend; QUIC recovers per packet.
+    /// YouTube's servers all speak it. Darwin only: Foundation on Android has no HTTP/3.
+    mutating func preferQUIC() {
+        #if canImport(Darwin)
+        assumesHTTP3Capable = true
+        #endif
+    }
+}

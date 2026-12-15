@@ -38,6 +38,7 @@ extension InnerTubeAPI {
         tubeLog.notice("ensureVisitorData: seeding missing visitorData from homepage...")
         guard let url = URL(string: "https://www.youtube.com/") else { return }
         var request = URLRequest(url: url)
+        request.preferQUIC()
         // Desktop Safari UA for reliable visitorData seeding
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
 
@@ -105,6 +106,7 @@ extension InnerTubeAPI {
         guard let url = URL(string: "https://www.youtube.com/") else { return nil }
         do {
             var request = URLRequest(url: url)
+            request.preferQUIC()
             request.setValue(InnerTubeClients.Web.userAgent, forHTTPHeaderField: "User-Agent")
             let (data, _) = try await session.data(for: request)
             // "STS" appears at byte ~606 KB in YouTube's homepage — scan the full page.
@@ -223,6 +225,7 @@ extension InnerTubeAPI {
         guard let url = comps.url else { throw APIError.invalidURL(endpoint) }
 
         var request = URLRequest(url: url)
+        request.preferQUIC()
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
@@ -374,6 +377,7 @@ extension InnerTubeAPI {
         comps.queryItems = [URLQueryItem(name: "key", value: apiKey)]
         guard let url = comps.url else { throw APIError.invalidURL("player") }
         var request = URLRequest(url: url)
+        request.preferQUIC()
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")

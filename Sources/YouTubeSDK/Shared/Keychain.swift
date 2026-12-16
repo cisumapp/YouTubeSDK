@@ -40,7 +40,7 @@ public enum Keychain {
             YouTubeLog.debug(" Keychain Save Error: \(status)")
         }
 #else
-        UserDefaults.standard.set(value, forKey: "\(serviceName).\(key)")
+        update { $0[key] = value }
 #endif
     }
 
@@ -65,7 +65,7 @@ public enum Keychain {
         }
         return nil
 #else
-        return UserDefaults.standard.string(forKey: "\(serviceName).\(key)")
+        return lock.withLock { read()[key] }
 #endif
     }
 
@@ -80,7 +80,33 @@ public enum Keychain {
 
         SecItemDelete(query as CFDictionary)
 #else
-        UserDefaults.standard.removeObject(forKey: "\(serviceName).\(key)")
+        update { $0[key] = nil }
 #endif
     }
+
+#if !canImport(Security)
+    // No Keychain (Android, Linux): one private JSON file in Application Support, the app's
+    // own files. corelibs UserDefaults never reaches disk on Android, so it can't be used.
+    // ponytail: plain file, as private as the app sandbox; encrypt if that stops being enough.
+    private static let lock = NSLock()
+    private static var file: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("\(serviceName).json")
+    }
+
+    private static func read() -> [String: String] {
+        guard let file, let data = try? Data(contentsOf: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    private static func update(_ change: (inout [String: String]) -> Void) {
+        lock.withLock {
+            guard let file else { return }
+            var items = read()
+            change(&items)
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? JSONEncoder().encode(items).write(to: file, options: .atomic)
+        }
+    }
+#endif
 }

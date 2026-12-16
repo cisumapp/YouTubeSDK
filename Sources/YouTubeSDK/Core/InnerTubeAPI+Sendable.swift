@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct JSONSendable: @unchecked Sendable {
     public let value: [String: Any]

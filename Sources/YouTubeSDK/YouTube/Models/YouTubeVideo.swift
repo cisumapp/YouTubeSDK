@@ -82,7 +82,8 @@ public struct YouTubeVideo: Codable, Identifiable, Sendable {
         {
             self.thumbnailURL = thumbs.last?.url // Get the largest one
         } else {
-            self.thumbnailURL = nil
+            // A saved video carries no thumbnails; every video has one at this address.
+            self.thumbnailURL = "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"
         }
 
         // 2. Decode Streams

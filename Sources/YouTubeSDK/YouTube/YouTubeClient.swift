@@ -148,9 +148,10 @@ public actor YouTubeClient {
         return parseVideos(from: data)
     }
 
-    public func getPlaylist(id: String) async throws -> YouTubeContinuation<YouTubeVideo> {
+    /// A page of a playlist: the first, or the one `continuation` (the last page's token) points at.
+    public func getPlaylist(id: String, continuation: String? = nil) async throws -> YouTubeContinuation<YouTubeVideo> {
         let browseId = id.hasPrefix("PL") ? "VL\(id)" : id
-        let data = try await browseData(body: ["browseId": browseId])
+        let data = try await browseData(body: continuation.map { ["continuation": $0] } ?? ["browseId": browseId])
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw YouTubeError.parsingError(details: "Invalid JSON response for playlist")
